@@ -84,8 +84,10 @@ MeteorShower/
 │   │                                # 브라우저 프레임 수신용 QueueVideoCapture와 로컬 웹캠 fallback 모두 지원
 │   ├── guide_render.py              # 가이드 홀로그램(손 모양) 시각화 전담 (hand_tracking.py에서 분리)
 │   ├── landmark_utils.py            # 좌표 정규화, 손가락/손바닥 각도 계산
-│   ├── websocket_server.py          # FastAPI WebSocket 서버 (포트 8000). JWT로 patient_id 추출,
-│   │                                # action:"frame" 수신 시 브라우저 JPEG를 QueueVideoCapture로 전달
+│   ├── websocket_server.py          # FastAPI WebSocket 서버 (포트 8000). SessionManager로 접속자별
+│   │                                # frame_queue·data_queue·추적 스레드를 독립 격리(1:1 세션). JWT로
+│   │                                # patient_id 추출, action:"frame" 수신 시 해당 세션의
+│   │                                # QueueVideoCapture로 JPEG 전달, send_personal_data_loop로 1:1 송신
 │   ├── feedback_trigger.py          # 신호등 지속시간 추적 → 음성 피드백 메시지 생성
 │   ├── notification_trigger.py      # 과부하/세션 종료 이벤트를 백엔드로 POST (현재 대상 엔드포인트 없음)
 │   ├── llm_client.py / llm_prompts.py  # OpenAI 호출 래퍼 (backend/app/services가 직접 import)
@@ -367,6 +369,7 @@ WebSocket 연결 시 `patient_id`는 JWT에서 추출하지만, `doctor_id`는 �
 - 카메라가 다른 프로그램에서 점유 중일 때(`NotReadableError`) 프론트엔드가 구체적인 안내 메시지("AI 서버/카메라 앱/다른 브라우저 탭을 종료한 뒤 다시 시도하세요")를 표시합니다.
 - MediaPipe 검출/추적 신뢰도 0.7 미만의 결과는 유효한 손으로 인정하지 않아, 조명이 불량하거나 손이 부분적으로 가려진 경우 해당 프레임의 카운팅과 DTW 계산이 건너뜁니다.
 - 환자가 종료 버튼을 누르면 WebSocket으로 `{"action":"stop"}`이 전송되고 `stop_event.set()`으로 추적 스레드가 안전하게 종료됩니다.
+- 여러 환자가 동시에 AI 서버에 접속해도 각 WebSocket에 독립적인 frame_queue·data_queue·추적 스레드가 할당되어(`SessionManager`), A 환자의 분석 결과가 B 환자에게 전달되는 세션 혼용이 발생하지 않습니다.
 
 **미처리:**
 - 세션 도중 반대 손으로 전환하는 기능이 없습니다. 손 방향(`hand="left"/"right"`)은 세션 시작 시 고정되며 중간에 변경되지 않습니다.
